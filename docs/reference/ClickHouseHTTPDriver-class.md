@@ -24,6 +24,7 @@ dbConnect(
   extended_headers = list(),
   reset_handle = FALSE,
   settings = list(),
+  curl_options = list(),
   ...
 )
 ```
@@ -107,6 +108,18 @@ dbConnect(
 
   list of [Clickhouse
   settings](https://clickhouse.com/docs/en/operations/settings/settings/)
+
+- curl_options:
+
+  a named list of curl options, passed to
+  [`httr2::req_options()`](https://httr2.r-lib.org/reference/req_options.html)
+  for all the queries of the connection (default:
+  [`list()`](https://rdrr.io/r/base/list.html)). For example,
+  `curl_options = list(low_speed_time = 0, low_speed_limit = 0)`
+  prevents curl from aborting queries during which ClickHouse stays
+  silent for more than 10 minutes. They can be overridden for one query:
+  see the `curl_options` parameter and the section "Long queries" in
+  [dbSendQuery,ClickHouseHTTPConnection,character-method](https://patzaw.github.io/neo2R/reference/ClickHouseHTTPConnection-class.md).
 
 - ...:
 

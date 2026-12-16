@@ -19,7 +19,8 @@ setClass(
     convert_uint = "logical",
     extended_headers = "list",
     reset_handle = "logical",
-    settings = "character"
+    settings = "character",
+    curl_options = "list"
   )
 )
 
@@ -69,9 +70,55 @@ setMethod(
 #' Two formats are supported:
 #' "Arrow" (default) and "TabSeparatedWithNamesAndTypes"
 #' @param file a path to a file to send along the query (default: NA)
+#' @param settings a named list of
+#' [ClickHouse
+#' settings](https://clickhouse.com/docs/en/operations/settings/settings/)
+#' applied to this query only (default: `list()`). They are merged with the
+#' settings given to [`dbConnect()`][ClickHouseHTTPDriver-class]: when a
+#' setting is given in both places, the value given here is used. Each value
+#' must be a single non-missing character, numeric or logical value.
+#' @param query_id a single character value identifying the query in
+#' ClickHouse (default: `NULL`, ClickHouse generates one). It is a shortcut
+#' for `settings = list(query_id = ...)` and takes precedence over it.
+#' A known `query_id` allows to wait for the end of the query with
+#' [ch_wait_query()] after a failure on the client side.
+#' @param curl_options a named list of curl options, passed to
+#' [httr2::req_options()], for this query only (default: `list()`).
+#' They take precedence over the `curl_options` given to
+#' [`dbConnect()`][ClickHouseHTTPDriver-class], option by option.
+#' See the section "Long queries" below.
+#' @param use_session a logical (default: `TRUE`). If `FALSE`, the query
+#' is sent outside the session of the connection (it has no effect
+#' on a connection created with `use_session = FALSE`). A ClickHouse session
+#' runs one query at a time: a query sent outside of it is not blocked by a
+#' query still running in the session. Outside the session, the default
+#' database chosen with the `dbname` parameter of
+#' [`dbConnect()`][ClickHouseHTTPDriver-class], the temporary tables and
+#' the `SET` statements of the session do not apply.
 #' @param ... Other parameters passed on to methods
 #'
 #' @return A ClickHouseHTTPResult object
+#'
+#' @section Long queries:
+#'
+#' ClickHouse sends nothing through the HTTP interface until a query is
+#' finished, and, by default, the curl package aborts a request when
+#' less than 1 byte per second is transferred during 600 seconds
+#' ("Operation too slow" error). **When the client aborts a request,
+#' ClickHouse may keep running the query**: the rows of an aborted
+#' `INSERT` can become visible after the error is raised in R.
+#'
+#' - When `file` is provided (this is also the case for `dbAppendTable()` and
+#' `dbWriteTable()`), the following curl options are set, unless they are
+#' provided by the `curl_options` parameter of `dbConnect()` or of
+#' `dbSendQuery()`: `low_speed_time = 0` and `low_speed_limit = 0` (no abort
+#' of a silent request), `tcp_keepalive = 1`, `tcp_keepidle = 60` and
+#' `tcp_keepintvl = 60` (detection of dead connections).
+#' - The default behavior of curl is kept for the other queries.
+#' For long silent statements (e.g. `INSERT ... SELECT`, `OPTIMIZE`),
+#' provide these options with the `curl_options` parameter.
+#' - To recover from a failure on the client side, provide a `query_id` and
+#' call [ch_wait_query()] before checking what was actually written.
 #'
 #' @details Both format have their pros and cons:
 #'
@@ -126,9 +173,14 @@ setMethod(
     statement,
     format = c("Arrow", "TabSeparatedWithNamesAndTypes"),
     file = NA,
+    settings = list(),
+    query_id = NULL,
+    curl_options = list(),
+    use_session = TRUE,
     ...
   ) {
     format <- match.arg(format)
+    q_settings <- .merge_settings(conn@settings, settings, query_id)
     query <- statement
     if (
       length(grep(
@@ -144,7 +196,10 @@ setMethod(
     r <- .send_query(
       dbc = conn,
       query = query,
-      file = file
+      file = file,
+      settings = q_settings,
+      curl_options = curl_options,
+      use_session = use_session
     )
     v <- .query_success(r)
     if (!v) {
@@ -171,6 +226,9 @@ setMethod(
       as.numeric
     )
     resEnv$fetched <- FALSE
+    ## The settings used for this query are kept with the result
+    ## (e.g. session_timezone is needed to interpret the values)
+    conn@settings <- q_settings
     return(new(
       "ClickHouseHTTPResult",
       sql = statement,
@@ -576,7 +634,9 @@ setMethod(
 #' @param database the database to consider. If NA (default), the default
 #' database or  the one in use in the session (if a session is defined).
 #' @param row.names unsupported parameter (add for compatibility reason)
-#' @param ... Other parameters passed on to methods
+#' @param ... Other parameters passed on to
+#' [dbSendQuery()][dbSendQuery,ClickHouseHTTPConnection,character-method]
+#' (e.g. `settings`, `query_id`, `curl_options`)
 #'
 #' @return The number of rows written, invisibly.
 #'
@@ -603,7 +663,7 @@ setMethod(
     on.exit(file.remove(tmpf))
     arrow::write_ipc_file(value, tmpf)
     query <- sprintf("INSERT INTO %s FORMAT Arrow", paste0(qdb, qname))
-    res <- DBI::dbSendQuery(conn = conn, statement = query, file = tmpf)
+    res <- DBI::dbSendQuery(conn = conn, statement = query, file = tmpf, ...)
     return(invisible(DBI::dbGetRowsAffected(res)))
   }
 )
@@ -628,7 +688,9 @@ setMethod(
 #' - `"TinyLog"` (default)
 #' - `"MergeTree() ORDER BY (expr)"`
 #' (expr generally correspond to fields separated by ",")
-#' @param ... Other parameters passed on to methods
+#' @param ... Other parameters passed on to
+#' [dbSendQuery()][dbSendQuery,ClickHouseHTTPConnection,character-method]
+#' when inserting the values (e.g. `settings`, `query_id`, `curl_options`)
 #'
 #' @return TRUE; called for side effects
 #'
@@ -679,11 +741,106 @@ setMethod(
       conn = conn,
       name = name,
       database = database,
-      value = value
+      value = value,
+      ...
     )
     return(invisible(toRet))
   }
 )
+
+###############################################################################@
+## ch_wait_query ----
+#' Wait for the end of a ClickHouse query
+#'
+#' Returns when no query with the provided `query_id` is running in
+#' ClickHouse for the user of the connection. It is intended to be called
+#' after a query sent with a `query_id`
+#' (see [dbSendQuery()][dbSendQuery,ClickHouseHTTPConnection,character-method])
+#' failed on the client side (e.g. timeout, connection lost): in such a case
+#' ClickHouse may keep running the query, and the state of the database
+#' should not be examined or modified before the query has ended.
+#'
+#' @param conn a ClickHouseHTTPConnection object created
+#' with [`dbConnect()`][ClickHouseHTTPDriver-class]
+#' @param query_id a single character value: the identifier of the query to
+#' wait for
+#' @param max_wait the maximum time to wait in seconds
+#' (default: `7 * 24 * 3600`, 7 days). If the query is still running after
+#' this time, an error is raised (ClickHouse error code 216:
+#' `QUERY_WITH_SAME_ID_IS_ALREADY_RUNNING`).
+#'
+#' @details The function sends a trivial query (`SELECT 1`) with the same
+#' `query_id` and the ClickHouse settings `replace_running_query = 1` and
+#' `replace_running_query_max_wait_ms`. ClickHouse then runs this new query
+#' only when the former one is gone:
+#'
+#' - **ClickHouse is asked to cancel the running query**, but the query may
+#' also finish normally instead. Therefore, the function tells nothing about
+#' the outcome of the query: **the caller has to check what was actually
+#' written** (e.g. by counting the rows of the table).
+#' - If no query with this identifier is running, or if the identifier was
+#' never used, the function returns immediately.
+#' - The mechanism does not require any privilege on system tables,
+#' but it only applies to the queries of the user of the connection, and this
+#' user must be allowed to change settings (it is not the case with
+#' `readonly = 1`).
+#'
+#' The request is sent outside the session of the connection (a session runs
+#' one query at a time, and the query to wait for may be running in it),
+#' and curl is configured not to abort it when it stays silent for a
+#' long time: the `low_speed_time` and `low_speed_limit` curl options of the
+#' connection are ignored. The other `curl_options` of the connection apply:
+#' for example, a `timeout` set at the connection level also limits the wait.
+#'
+#' @return `invisible(TRUE)` when no query with this identifier is running
+#' anymore. An error is raised otherwise.
+#'
+#' @seealso [dbSendQuery()][dbSendQuery,ClickHouseHTTPConnection,character-method]
+#'
+#' @example supp/examples/long-queries-example.R
+#'
+#' @export
+#'
+ch_wait_query <- function(conn, query_id, max_wait = 7 * 24 * 3600) {
+  stopifnot(
+    inherits(conn, "ClickHouseHTTPConnection"),
+    is.character(query_id),
+    length(query_id) == 1,
+    !is.na(query_id),
+    nzchar(query_id),
+    is.numeric(max_wait),
+    length(max_wait) == 1,
+    !is.na(max_wait),
+    max_wait >= 0
+  )
+  ## Waiting is silent by design: the low-speed limit is always disabled,
+  ## even when one is set for the connection. Keep-alive options of the
+  ## connection are kept.
+  curl_options <- .long_query_curl_options()
+  curl_options <- curl_options[
+    !names(curl_options) %in% names(conn@curl_options) |
+      names(curl_options) %in% c("low_speed_time", "low_speed_limit")
+  ]
+  r <- .send_query(
+    dbc = conn,
+    query = "SELECT 1",
+    settings = .merge_settings(
+      conn@settings,
+      list(
+        replace_running_query = 1L,
+        replace_running_query_max_wait_ms = ceiling(max_wait * 1000)
+      ),
+      query_id = query_id
+    ),
+    curl_options = curl_options,
+    use_session = FALSE
+  )
+  v <- .query_success(r)
+  if (!v) {
+    stop(attr(v, "m"))
+  }
+  return(invisible(TRUE))
+}
 
 ###############################################################################@
 ## Helpers ----
@@ -721,7 +878,7 @@ setMethod(
       ifelse(
         is.na(query) || query == "",
         "",
-        sprintf("&query=%s", utils::URLencode(query))
+        sprintf("&query=%s", .url_encode(query))
       )
     )
   } else {
@@ -746,7 +903,7 @@ setMethod(
             "?",
             "&"
           ),
-          utils::URLencode(query)
+          .url_encode(query)
         )
       )
     )
@@ -754,17 +911,131 @@ setMethod(
   return(to_ret)
 }
 
-.send_query <- function(
+## Encode a value for a URL: reserved characters are encoded and nothing is
+## assumed about the value being already encoded.
+.url_encode <- function(x) {
+  vapply(
+    as.character(x),
+    utils::URLencode,
+    character(1),
+    reserved = TRUE,
+    repeated = TRUE,
+    USE.NAMES = FALSE
+  )
+}
+
+## Curl options disabling the abort of silent requests ("Operation too slow")
+## and enabling TCP keep-alive to detect dead connections.
+.long_query_curl_options <- function() {
+  list(
+    low_speed_time = 0L,
+    low_speed_limit = 0L,
+    tcp_keepalive = 1L,
+    tcp_keepidle = 60L,
+    tcp_keepintvl = 60L
+  )
+}
+
+.check_named_list <- function(x, what) {
+  if (
+    !is.list(x) ||
+      (length(x) > 0 &&
+        (is.null(names(x)) || any(is.na(names(x))) || any(names(x) == "")))
+  ) {
+    stop(sprintf("%s must be a named list", what))
+  }
+  if (anyDuplicated(names(x))) {
+    stop(sprintf("Names of %s must be unique", what))
+  }
+  invisible(x)
+}
+
+## Merge the settings of a connection (one string: "n1=v1&n2=v2") with
+## settings provided for one query (named list). Query settings take
+## precedence. The names and values of the query settings are URL-encoded;
+## the connection settings are left as they are.
+.merge_settings <- function(conn_settings, settings = list(), query_id = NULL) {
+  .check_named_list(settings, "settings")
+  if (!is.null(query_id)) {
+    if (!is.character(query_id) || length(query_id) != 1 || is.na(query_id)) {
+      stop("query_id must be a single character value")
+    }
+    settings$query_id <- query_id
+  }
+  if (length(settings) == 0) {
+    return(conn_settings)
+  }
+  values <- vapply(
+    settings,
+    function(x) {
+      if (
+        length(x) != 1 ||
+          is.na(x) ||
+          !(is.character(x) || is.numeric(x) || is.logical(x))
+      ) {
+        stop(
+          "Each setting must be a single non-missing ",
+          "character, numeric or logical value"
+        )
+      }
+      if (is.logical(x)) {
+        x <- as.integer(x)
+      }
+      if (is.numeric(x)) {
+        x <- format(x, scientific = FALSE, trim = TRUE, digits = 15)
+      }
+      as.character(x)
+    },
+    character(1)
+  )
+  q_names <- .url_encode(names(settings))
+  kept <- character(0)
+  if (length(conn_settings) == 1 && !is.na(conn_settings)) {
+    kept <- strsplit(conn_settings, "&", fixed = TRUE)[[1]]
+    kept <- kept[!sub("=.*$", "", kept) %in% c(names(settings), q_names)]
+  }
+  paste(
+    c(kept, paste(q_names, .url_encode(values), sep = "=")),
+    collapse = "&"
+  )
+}
+
+## Curl options of a request, in increasing order of priority: options
+## managed by the connection parameters, defaults for file uploads,
+## curl_options of the connection, curl_options of the query.
+.merge_curl_options <- function(dbc, curl_options = list(), file = NA) {
+  .check_named_list(curl_options, "curl_options")
+  to_ret <- list(ssl_verifypeer = as.integer(dbc@ssl_verifypeer))
+  if (dbc@reset_handle) {
+    to_ret$fresh_connect <- TRUE
+  }
+  if (!is.na(file)) {
+    to_ret <- utils::modifyList(to_ret, .long_query_curl_options())
+  }
+  for (opts in list(dbc@curl_options, curl_options)) {
+    to_ret[names(opts)] <- opts
+  }
+  return(to_ret)
+}
+
+## Build the HTTP request without performing it
+.build_request <- function(
   dbc,
   query,
   file = NA,
-  session_timeout = NA
+  session_timeout = NA,
+  settings = dbc@settings,
+  curl_options = list(),
+  use_session = TRUE
 ) {
+  stopifnot(
+    is.logical(use_session),
+    length(use_session) == 1,
+    !is.na(use_session)
+  )
   if (is.na(file)) {
     qbody <- query
     query <- ""
-  } else {
-    query <- utils::URLencode(query)
   }
 
   ## Add authentication headers ----
@@ -780,17 +1051,23 @@ setMethod(
     port = dbc@port,
     https = dbc@https,
     host_path = dbc@host_path,
-    session = dbc@session,
+    session = if (use_session) dbc@session else as.character(NA),
     session_timeout = session_timeout,
-    settings = dbc@settings,
+    settings = settings,
     query = query
   )
 
   req <- do.call(
     httr2::req_headers,
     c(list(httr2::request(url)), qheaders)
+  )
+  req <- do.call(
+    httr2::req_options,
+    c(
+      list(req),
+      .merge_curl_options(dbc, curl_options = curl_options, file = file)
+    )
   ) |>
-    httr2::req_options(ssl_verifypeer = as.integer(dbc@ssl_verifypeer)) |>
     httr2::req_error(is_error = \(r) FALSE)
 
   if (!is.na(file)) {
@@ -798,11 +1075,27 @@ setMethod(
   } else {
     req <- httr2::req_body_raw(req, body = qbody)
   }
+  return(req)
+}
 
-  if (dbc@reset_handle) {
-    req <- httr2::req_options(req, fresh_connect = TRUE)
-  }
-
+.send_query <- function(
+  dbc,
+  query,
+  file = NA,
+  session_timeout = NA,
+  settings = dbc@settings,
+  curl_options = list(),
+  use_session = TRUE
+) {
+  req <- .build_request(
+    dbc = dbc,
+    query = query,
+    file = file,
+    session_timeout = session_timeout,
+    settings = settings,
+    curl_options = curl_options,
+    use_session = use_session
+  )
   httr2::req_perform(req)
 }
 

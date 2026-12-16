@@ -22,6 +22,7 @@
   extended_headers = list(),
   reset_handle = FALSE,
   settings = list(),
+  curl_options = list(),
   ...
 )
 }
@@ -74,6 +75,15 @@ long-running sessions where stale connections cause errors (default: FALSE).}
 
 \item{settings}{list of
 \href{https://clickhouse.com/docs/en/operations/settings/settings/}{Clickhouse settings}}
+
+\item{curl_options}{a named list of curl options, passed to
+\code{\link[httr2:req_options]{httr2::req_options()}} for all the queries of the connection
+(default: \code{list()}). For example,
+\code{curl_options = list(low_speed_time = 0, low_speed_limit = 0)}
+prevents curl from aborting queries during which ClickHouse stays silent
+for more than 10 minutes. They can be overridden for one query: see
+the \code{curl_options} parameter and the section "Long queries" in
+\link{dbSendQuery,ClickHouseHTTPConnection,character-method}.}
 
 \item{...}{Other parameters passed on to methods}
 }

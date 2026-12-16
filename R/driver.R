@@ -71,6 +71,14 @@ ClickHouseHTTP <- function() {
 #' @param settings list of
 #' [Clickhouse
 #' settings](https://clickhouse.com/docs/en/operations/settings/settings/)
+#' @param curl_options a named list of curl options, passed to
+#' [httr2::req_options()] for all the queries of the connection
+#' (default: `list()`). For example,
+#' `curl_options = list(low_speed_time = 0, low_speed_limit = 0)`
+#' prevents curl from aborting queries during which ClickHouse stays silent
+#' for more than 10 minutes. They can be overridden for one query: see
+#' the `curl_options` parameter and the section "Long queries" in
+#' [dbSendQuery,ClickHouseHTTPConnection,character-method].
 #' @param ... Other parameters passed on to methods
 #'
 #' @return A ClickHouseHTTPConnection
@@ -102,6 +110,7 @@ setMethod(
     extended_headers = list(),
     reset_handle = FALSE,
     settings = list(),
+    curl_options = list(),
     ...
   ) {
     host_path <- as.character(host_path)
@@ -139,6 +148,7 @@ setMethod(
       is.list(extended_headers),
       is.list(settings)
     )
+    .check_named_list(curl_options, "curl_options")
     if (use_session) {
       session <- paste(
         format(Sys.time(), format = "%Y%m%d%H%M%S"),
@@ -170,7 +180,8 @@ setMethod(
       settings = paste(
         paste(names(settings), unlist(settings), sep = "="),
         collapse = "&"
-      )
+      ),
+      curl_options = curl_options
     )
 
     ## Check connection

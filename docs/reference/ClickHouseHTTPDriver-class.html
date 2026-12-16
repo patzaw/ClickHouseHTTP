@@ -15,7 +15,7 @@ Connect to a ClickHouse database using the ClickHouseHTTP DBI"><meta property="o
 
     <a class="navbar-brand me-2" href="../index.html">ClickHouseHTTP</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -26,7 +26,8 @@ Connect to a ClickHouse database using the ClickHouseHTTP DBI"><meta property="o
       <ul class="navbar-nav me-auto"><li class="active nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/Setting-up-ClickHouse-docker.html">Setting up a ClickHouse database using docker</a></li>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/Long-queries.html">Managing long queries with ClickHouseHTTP</a></li>
+    <li><a class="dropdown-item" href="../articles/Setting-up-ClickHouse-docker.html">Setting up a ClickHouse database using docker</a></li>
     <li><a class="dropdown-item" href="../articles/Usage.html">Working with ClickHouse Databases Using ClickHouseHTTP</a></li>
   </ul></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -69,6 +70,7 @@ Connect to a ClickHouse database using the ClickHouseHTTP DBI"><meta property="o
 <span>  extended_headers <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  reset_handle <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  settings <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  curl_options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -152,6 +154,17 @@ long-running sessions where stale connections cause errors (default: FALSE).</p>
 <dt id="arg-settings">settings<a class="anchor" aria-label="anchor" href="#arg-settings"></a></dt>
 <dd><p>list of
 <a href="https://clickhouse.com/docs/en/operations/settings/settings/" class="external-link">Clickhouse settings</a></p></dd>
+
+
+<dt id="arg-curl-options">curl_options<a class="anchor" aria-label="anchor" href="#arg-curl-options"></a></dt>
+<dd><p>a named list of curl options, passed to
+<code><a href="https://httr2.r-lib.org/reference/req_options.html" class="external-link">httr2::req_options()</a></code> for all the queries of the connection
+(default: <code><a href="https://rdrr.io/r/base/list.html" class="external-link">list()</a></code>). For example,
+<code>curl_options = list(low_speed_time = 0, low_speed_limit = 0)</code>
+prevents curl from aborting queries during which ClickHouse stays silent
+for more than 10 minutes. They can be overridden for one query: see
+the <code>curl_options</code> parameter and the section "Long queries" in
+<a href="ClickHouseHTTPConnection-class.html">dbSendQuery,ClickHouseHTTPConnection,character-method</a>.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>

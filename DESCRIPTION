@@ -1,7 +1,7 @@
 Package: ClickHouseHTTP
 Type: Package
 Title: A Simple HTTP Database Interface to 'ClickHouse'
-Version: 1.1.3
+Version: 1.2.0
 Authors@R: c(
     person(
         "Patrice", "Godard",
@@ -33,7 +33,8 @@ Imports:
    jsonlite,
    arrow,
    data.table,
-   stats
+   stats,
+   utils
 Suggests:
    knitr,
    rmarkdown,
@@ -46,6 +47,6 @@ Suggests:
 Roxygen: list(markdown = TRUE)
 License: GPL-3
 Encoding: UTF-8
-Config/roxygen2/version: 8.1.1
+Config/roxygen2/version: 8.1.2
 Config/testthat/edition: 3
 VignetteBuilder: knitr

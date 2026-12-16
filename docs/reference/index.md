@@ -19,3 +19,5 @@
   : Driver for the ClickHouse database using HTTP(S) interface
 - [`ClickHouseHTTPResult-class`](https://patzaw.github.io/neo2R/reference/ClickHouseHTTPResult-class.md)
   : ClickHouseHTTPResult class.
+- [`ch_wait_query()`](https://patzaw.github.io/neo2R/reference/ch_wait_query.md)
+  : Wait for the end of a ClickHouse query

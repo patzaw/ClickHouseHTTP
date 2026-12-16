@@ -31,6 +31,10 @@ dbSendQuery(
   statement,
   format = c("Arrow", "TabSeparatedWithNamesAndTypes"),
   file = NA,
+  settings = list(),
+  query_id = NULL,
+  curl_options = list(),
+  use_session = TRUE,
   ...
 )
 
@@ -101,9 +105,53 @@ dbWriteTable(
 
   a path to a file to send along the query (default: NA)
 
+- settings:
+
+  a named list of [ClickHouse
+  settings](https://clickhouse.com/docs/en/operations/settings/settings/)
+  applied to this query only (default:
+  [`list()`](https://rdrr.io/r/base/list.html)). They are merged with
+  the settings given to
+  [`dbConnect()`](https://patzaw.github.io/neo2R/reference/ClickHouseHTTPDriver-class.md):
+  when a setting is given in both places, the value given here is used.
+  Each value must be a single non-missing character, numeric or logical
+  value.
+
+- query_id:
+
+  a single character value identifying the query in ClickHouse (default:
+  `NULL`, ClickHouse generates one). It is a shortcut for
+  `settings = list(query_id = ...)` and takes precedence over it. A
+  known `query_id` allows to wait for the end of the query with
+  [`ch_wait_query()`](https://patzaw.github.io/neo2R/reference/ch_wait_query.md)
+  after a failure on the client side.
+
+- curl_options:
+
+  a named list of curl options, passed to
+  [`httr2::req_options()`](https://httr2.r-lib.org/reference/req_options.html),
+  for this query only (default:
+  [`list()`](https://rdrr.io/r/base/list.html)). They take precedence
+  over the `curl_options` given to
+  [`dbConnect()`](https://patzaw.github.io/neo2R/reference/ClickHouseHTTPDriver-class.md),
+  option by option. See the section "Long queries" below.
+
+- use_session:
+
+  a logical (default: `TRUE`). If `FALSE`, the query is sent outside the
+  session of the connection (it has no effect on a connection created
+  with `use_session = FALSE`). A ClickHouse session runs one query at a
+  time: a query sent outside of it is not blocked by a query still
+  running in the session. Outside the session, the default database
+  chosen with the `dbname` parameter of
+  [`dbConnect()`](https://patzaw.github.io/neo2R/reference/ClickHouseHTTPDriver-class.md),
+  the temporary tables and the `SET` statements of the session do not
+  apply.
+
 - ...:
 
-  Other parameters passed on to methods
+  Other parameters passed on to dbSendQuery() when inserting the values
+  (e.g. `settings`, `query_id`, `curl_options`)
 
 - dbObj:
 
@@ -242,6 +290,36 @@ Time zones: `toTimeZone()` calls in SQL queries are ignored when
 time zone through the `settings` parameter of
 [`DBI::dbConnect()`](https://dbi.r-dbi.org/reference/dbConnect.html),
 for example `settings = list(session_timezone = "CET")`.
+
+## Long queries
+
+ClickHouse sends nothing through the HTTP interface until a query is
+finished, and, by default, the curl package aborts a request when less
+than 1 byte per second is transferred during 600 seconds ("Operation too
+slow" error). **When the client aborts a request, ClickHouse may keep
+running the query**: the rows of an aborted `INSERT` can become visible
+after the error is raised in R.
+
+- When `file` is provided (this is also the case for
+  [`dbAppendTable()`](https://dbi.r-dbi.org/reference/dbAppendTable.html)
+  and
+  [`dbWriteTable()`](https://dbi.r-dbi.org/reference/dbWriteTable.html)),
+  the following curl options are set, unless they are provided by the
+  `curl_options` parameter of
+  [`dbConnect()`](https://dbi.r-dbi.org/reference/dbConnect.html) or of
+  [`dbSendQuery()`](https://dbi.r-dbi.org/reference/dbSendQuery.html):
+  `low_speed_time = 0` and `low_speed_limit = 0` (no abort of a silent
+  request), `tcp_keepalive = 1`, `tcp_keepidle = 60` and
+  `tcp_keepintvl = 60` (detection of dead connections).
+
+- The default behavior of curl is kept for the other queries. For long
+  silent statements (e.g. `INSERT ... SELECT`, `OPTIMIZE`), provide
+  these options with the `curl_options` parameter.
+
+- To recover from a failure on the client side, provide a `query_id` and
+  call
+  [`ch_wait_query()`](https://patzaw.github.io/neo2R/reference/ch_wait_query.md)
+  before checking what was actually written.
 
 ## See also
 

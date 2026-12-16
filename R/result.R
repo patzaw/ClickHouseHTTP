@@ -447,7 +447,7 @@ setMethod(
   if (is.na(setting)) {
     return(NULL)
   }
-  sub("^session_timezone=", "", setting)
+  utils::URLdecode(sub("^session_timezone=", "", setting))
 }
 .at_cast <- function(at, convert_uint = TRUE, session_timezone = NULL) {
   if (inherits(at, "ListType")) {

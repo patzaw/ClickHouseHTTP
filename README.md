@@ -47,6 +47,7 @@ The following R packages available on CRAN are required:
 - [data.table](https://CRAN.R-project.org/package=data.table): Extension
   of `data.frame`
 - [stats](https://CRAN.R-project.org/package=stats): The R Stats Package
+- [utils](https://CRAN.R-project.org/package=utils): The R Utils Package
 
 And those are suggested:
 
@@ -80,6 +81,9 @@ following vignettes:
 
 - [Working with ClickHouse Databases Using
   ClickHouseHTTP](https://patzaw.github.io/ClickHouseHTTP/articles/Usage.html)
+
+- [Managing long queries with
+  ClickHouseHTTP](https://patzaw.github.io/ClickHouseHTTP/articles/Long-queries.html)
 
 - [Setting up a ClickHouse database using
   docker](https://patzaw.github.io/ClickHouseHTTP/articles/Setting-up-ClickHouse-docker.html)

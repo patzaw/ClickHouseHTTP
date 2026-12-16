@@ -5,6 +5,7 @@ S3method(dbplyr::dbplyr_edition,ClickHouseHTTPConnection)
 S3method(dbplyr::sql_table_analyze,ClickHouseHTTPConnection)
 S3method(dbplyr::sql_translation,ClickHouseHTTPConnection)
 export(ClickHouseHTTP)
+export(ch_wait_query)
 exportClasses(ClickHouseHTTPConnection)
 exportClasses(ClickHouseHTTPDriver)
 exportClasses(ClickHouseHTTPResult)
@@ -20,3 +21,9 @@ import(methods)
 importFrom(data.table,fread)
 importFrom(jsonlite,fromJSON)
 importFrom(stats,setNames)
+importFrom(utils,
+  URLdecode,
+  URLencode,
+  assignInNamespace,
+  modifyList
+)

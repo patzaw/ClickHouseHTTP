@@ -1,6 +1,61 @@
 # Changelog
 
+## Version 1.2.0
+
+Support of queries during which ClickHouse stays silent for a long time
+(typically the insertion of a large file), and safe recovery when such a
+query fails on the client side. All the new parameters are optional:
+existing code keeps working unchanged. (Implemented with Claude Code)
+
+- Added a `curl_options` parameter (named list passed to
+  [`httr2::req_options()`](https://httr2.r-lib.org/reference/req_options.html))
+  to [`dbConnect()`](https://dbi.r-dbi.org/reference/dbConnect.html),
+  for all the queries of the connection, and to
+  [`dbSendQuery()`](https://dbi.r-dbi.org/reference/dbSendQuery.html),
+  to override them for one query.
+- When a file is sent with a query (`file` parameter of
+  [`dbSendQuery()`](https://dbi.r-dbi.org/reference/dbSendQuery.html),
+  [`dbAppendTable()`](https://dbi.r-dbi.org/reference/dbAppendTable.html),
+  [`dbWriteTable()`](https://dbi.r-dbi.org/reference/dbWriteTable.html)),
+  curl does not abort the request anymore when nothing is transferred
+  during 600 seconds (“Operation too slow” error) and TCP keep-alive is
+  enabled to detect dead connections (`low_speed_time = 0`,
+  `low_speed_limit = 0`, `tcp_keepalive = 1`, `tcp_keepidle = 60`,
+  `tcp_keepintvl = 60`), unless these options are provided with
+  `curl_options`. The default behavior of curl is kept for the other
+  queries.
+- Added a `settings` parameter to
+  [`dbSendQuery()`](https://dbi.r-dbi.org/reference/dbSendQuery.html):
+  ClickHouse settings applied to one query only (also available through
+  [`DBI::dbGetQuery()`](https://dbi.r-dbi.org/reference/dbGetQuery.html)).
+  They are merged with the settings of the connection and take
+  precedence over them. Their names and values are URL-encoded.
+- Added a `query_id` parameter to
+  [`dbSendQuery()`](https://dbi.r-dbi.org/reference/dbSendQuery.html).
+- Added a `use_session` parameter to
+  [`dbSendQuery()`](https://dbi.r-dbi.org/reference/dbSendQuery.html) to
+  send a query outside the session of the connection.
+- [`dbAppendTable()`](https://dbi.r-dbi.org/reference/dbAppendTable.html)
+  and
+  [`dbWriteTable()`](https://dbi.r-dbi.org/reference/dbWriteTable.html)
+  pass `...` on to
+  [`dbSendQuery()`](https://dbi.r-dbi.org/reference/dbSendQuery.html)
+  (e.g. `settings`, `query_id`, `curl_options`).
+- Added
+  [`ch_wait_query()`](https://patzaw.github.io/neo2R/reference/ch_wait_query.md)
+  to wait until a query identified by its `query_id` is not running
+  anymore, without any privilege on system tables. After a failure on
+  the client side, ClickHouse may keep running the query: waiting for
+  its end allows to check safely what was actually written.
+- Added the “Managing long queries with ClickHouseHTTP” vignette.
+- Fixed the URL-encoding of statements sent along with a file:
+  statements with reserved characters (`+`, `&`, `#`, `=`) or with a `%`
+  followed by two hexadecimal digits were not correctly transmitted
+  (e.g. inserting in a table with such characters in its name failed).
+
 ## Version 1.1.3
+
+CRAN release: 2026-11-12
 
 - Replaced the deprecated
   [`arrow::read_feather()`](https://arrow.apache.org/docs/r/reference/read_feather.html)

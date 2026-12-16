@@ -1,8 +1,10 @@
 <urlset xmlns = 'http://www.sitemaps.org/schemas/sitemap/0.9'>
 <url><loc>https://patzaw.github.io/neo2R/404.html</loc></url>
 <url><loc>https://patzaw.github.io/neo2R/LICENSE-text.html</loc></url>
+<url><loc>https://patzaw.github.io/neo2R/Long-queries.html</loc></url>
 <url><loc>https://patzaw.github.io/neo2R/Setting-up-ClickHouse-docker.html</loc></url>
 <url><loc>https://patzaw.github.io/neo2R/Usage.html</loc></url>
+<url><loc>https://patzaw.github.io/neo2R/articles/Long-queries.html</loc></url>
 <url><loc>https://patzaw.github.io/neo2R/articles/Setting-up-ClickHouse-docker.html</loc></url>
 <url><loc>https://patzaw.github.io/neo2R/articles/Usage.html</loc></url>
 <url><loc>https://patzaw.github.io/neo2R/articles/index.html</loc></url>
@@ -13,6 +15,7 @@
 <url><loc>https://patzaw.github.io/neo2R/reference/ClickHouseHTTPConnection-class.html</loc></url>
 <url><loc>https://patzaw.github.io/neo2R/reference/ClickHouseHTTPDriver-class.html</loc></url>
 <url><loc>https://patzaw.github.io/neo2R/reference/ClickHouseHTTPResult-class.html</loc></url>
+<url><loc>https://patzaw.github.io/neo2R/reference/ch_wait_query.html</loc></url>
 <url><loc>https://patzaw.github.io/neo2R/reference/index.html</loc></url>
 </urlset>
 

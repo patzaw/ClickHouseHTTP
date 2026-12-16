@@ -33,7 +33,7 @@ Write a table in ClickHouse"><meta property="og:image" content="https://patzaw.g
 
     <a class="navbar-brand me-2" href="../index.html">ClickHouseHTTP</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -44,7 +44,8 @@ Write a table in ClickHouse"><meta property="og:image" content="https://patzaw.g
       <ul class="navbar-nav me-auto"><li class="active nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/Setting-up-ClickHouse-docker.html">Setting up a ClickHouse database using docker</a></li>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/Long-queries.html">Managing long queries with ClickHouseHTTP</a></li>
+    <li><a class="dropdown-item" href="../articles/Setting-up-ClickHouse-docker.html">Setting up a ClickHouse database using docker</a></li>
     <li><a class="dropdown-item" href="../articles/Usage.html">Working with ClickHouse Databases Using ClickHouseHTTP</a></li>
   </ul></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -85,6 +86,10 @@ Write a table in ClickHouse"><meta property="og:image" content="https://patzaw.g
 <span>  <span class="va">statement</span>,</span>
 <span>  format <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Arrow"</span>, <span class="st">"TabSeparatedWithNamesAndTypes"</span><span class="op">)</span>,</span>
 <span>  file <span class="op">=</span> <span class="cn">NA</span>,</span>
+<span>  settings <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  query_id <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  curl_options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  use_session <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span>
 <span></span>
@@ -158,8 +163,46 @@ Two formats are supported:
 <dd><p>a path to a file to send along the query (default: NA)</p></dd>
 
 
+<dt id="arg-settings">settings<a class="anchor" aria-label="anchor" href="#arg-settings"></a></dt>
+<dd><p>a named list of
+<a href="https://clickhouse.com/docs/en/operations/settings/settings/" class="external-link">ClickHouse settings</a>
+applied to this query only (default: <code><a href="https://rdrr.io/r/base/list.html" class="external-link">list()</a></code>). They are merged with the
+settings given to <code><a href="ClickHouseHTTPDriver-class.html">dbConnect()</a></code>: when a
+setting is given in both places, the value given here is used. Each value
+must be a single non-missing character, numeric or logical value.</p></dd>
+
+
+<dt id="arg-query-id">query_id<a class="anchor" aria-label="anchor" href="#arg-query-id"></a></dt>
+<dd><p>a single character value identifying the query in
+ClickHouse (default: <code>NULL</code>, ClickHouse generates one). It is a shortcut
+for <code>settings = list(query_id = ...)</code> and takes precedence over it.
+A known <code>query_id</code> allows to wait for the end of the query with
+<code><a href="ch_wait_query.html">ch_wait_query()</a></code> after a failure on the client side.</p></dd>
+
+
+<dt id="arg-curl-options">curl_options<a class="anchor" aria-label="anchor" href="#arg-curl-options"></a></dt>
+<dd><p>a named list of curl options, passed to
+<code><a href="https://httr2.r-lib.org/reference/req_options.html" class="external-link">httr2::req_options()</a></code>, for this query only (default: <code><a href="https://rdrr.io/r/base/list.html" class="external-link">list()</a></code>).
+They take precedence over the <code>curl_options</code> given to
+<code><a href="ClickHouseHTTPDriver-class.html">dbConnect()</a></code>, option by option.
+See the section "Long queries" below.</p></dd>
+
+
+<dt id="arg-use-session">use_session<a class="anchor" aria-label="anchor" href="#arg-use-session"></a></dt>
+<dd><p>a logical (default: <code>TRUE</code>). If <code>FALSE</code>, the query
+is sent outside the session of the connection (it has no effect
+on a connection created with <code>use_session = FALSE</code>). A ClickHouse session
+runs one query at a time: a query sent outside of it is not blocked by a
+query still running in the session. Outside the session, the default
+database chosen with the <code>dbname</code> parameter of
+<code><a href="ClickHouseHTTPDriver-class.html">dbConnect()</a></code>, the temporary tables and
+the <code>SET</code> statements of the session do not apply.</p></dd>
+
+
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
-<dd><p>Other parameters passed on to methods</p></dd>
+<dd><p>Other parameters passed on to
+dbSendQuery()
+when inserting the values (e.g. <code>settings</code>, <code>query_id</code>, <code>curl_options</code>)</p></dd>
 
 
 <dt id="arg-dbobj">dbObj<a class="anchor" aria-label="anchor" href="#arg-dbobj"></a></dt>
@@ -271,6 +314,28 @@ below can be useful but can also take time.</p></li>
 time zone through the <code>settings</code> parameter of <code><a href="https://dbi.r-dbi.org/reference/dbConnect.html" class="external-link">DBI::dbConnect()</a></code>, for
 example <code>settings = list(session_timezone = "CET")</code>.</p>
     </div>
+    <div class="section level2">
+    <h2 id="long-queries">Long queries<a class="anchor" aria-label="anchor" href="#long-queries"></a></h2>
+
+
+
+<p>ClickHouse sends nothing through the HTTP interface until a query is
+finished, and, by default, the curl package aborts a request when
+less than 1 byte per second is transferred during 600 seconds
+("Operation too slow" error). <strong>When the client aborts a request,
+ClickHouse may keep running the query</strong>: the rows of an aborted
+<code>INSERT</code> can become visible after the error is raised in R.</p><ul><li><p>When <code>file</code> is provided (this is also the case for <code><a href="https://dbi.r-dbi.org/reference/dbAppendTable.html" class="external-link">dbAppendTable()</a></code> and
+<code><a href="https://dbi.r-dbi.org/reference/dbWriteTable.html" class="external-link">dbWriteTable()</a></code>), the following curl options are set, unless they are
+provided by the <code>curl_options</code> parameter of <code><a href="https://dbi.r-dbi.org/reference/dbConnect.html" class="external-link">dbConnect()</a></code> or of
+<code><a href="https://dbi.r-dbi.org/reference/dbSendQuery.html" class="external-link">dbSendQuery()</a></code>: <code>low_speed_time = 0</code> and <code>low_speed_limit = 0</code> (no abort
+of a silent request), <code>tcp_keepalive = 1</code>, <code>tcp_keepidle = 60</code> and
+<code>tcp_keepintvl = 60</code> (detection of dead connections).</p></li>
+<li><p>The default behavior of curl is kept for the other queries.
+For long silent statements (e.g. <code>INSERT ... SELECT</code>, <code>OPTIMIZE</code>),
+provide these options with the <code>curl_options</code> parameter.</p></li>
+<li><p>To recover from a failure on the client side, provide a <code>query_id</code> and
+call <code><a href="ch_wait_query.html">ch_wait_query()</a></code> before checking what was actually written.</p></li>
+</ul></div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p><a href="ClickHouseHTTPResult-class.html">ClickHouseHTTPResult</a></p></div>

@@ -20,6 +20,10 @@
   statement,
   format = c("Arrow", "TabSeparatedWithNamesAndTypes"),
   file = NA,
+  settings = list(),
+  query_id = NULL,
+  curl_options = list(),
+  use_session = TRUE,
   ...
 )
 
@@ -72,7 +76,37 @@ Two formats are supported:
 
 \item{file}{a path to a file to send along the query (default: NA)}
 
-\item{...}{Other parameters passed on to methods}
+\item{settings}{a named list of
+\href{https://clickhouse.com/docs/en/operations/settings/settings/}{ClickHouse settings}
+applied to this query only (default: \code{list()}). They are merged with the
+settings given to \code{\link[=ClickHouseHTTPDriver-class]{dbConnect()}}: when a
+setting is given in both places, the value given here is used. Each value
+must be a single non-missing character, numeric or logical value.}
+
+\item{query_id}{a single character value identifying the query in
+ClickHouse (default: \code{NULL}, ClickHouse generates one). It is a shortcut
+for \code{settings = list(query_id = ...)} and takes precedence over it.
+A known \code{query_id} allows to wait for the end of the query with
+\code{\link[=ch_wait_query]{ch_wait_query()}} after a failure on the client side.}
+
+\item{curl_options}{a named list of curl options, passed to
+\code{\link[httr2:req_options]{httr2::req_options()}}, for this query only (default: \code{list()}).
+They take precedence over the \code{curl_options} given to
+\code{\link[=ClickHouseHTTPDriver-class]{dbConnect()}}, option by option.
+See the section "Long queries" below.}
+
+\item{use_session}{a logical (default: \code{TRUE}). If \code{FALSE}, the query
+is sent outside the session of the connection (it has no effect
+on a connection created with \code{use_session = FALSE}). A ClickHouse session
+runs one query at a time: a query sent outside of it is not blocked by a
+query still running in the session. Outside the session, the default
+database chosen with the \code{dbname} parameter of
+\code{\link[=ClickHouseHTTPDriver-class]{dbConnect()}}, the temporary tables and
+the \code{SET} statements of the session do not apply.}
+
+\item{...}{Other parameters passed on to
+\link[=dbSendQuery,ClickHouseHTTPConnection,character-method]{dbSendQuery()}
+when inserting the values (e.g. \code{settings}, \code{query_id}, \code{curl_options})}
 
 \item{dbObj}{a ClickHouseHTTPConnection object}
 
@@ -205,6 +239,30 @@ Time zones: \code{toTimeZone()} calls in SQL queries are ignored when
 time zone through the \code{settings} parameter of \code{\link[DBI:dbConnect]{DBI::dbConnect()}}, for
 example \code{settings = list(session_timezone = "CET")}.
 }
+\section{Long queries}{
+
+
+ClickHouse sends nothing through the HTTP interface until a query is
+finished, and, by default, the curl package aborts a request when
+less than 1 byte per second is transferred during 600 seconds
+("Operation too slow" error). \strong{When the client aborts a request,
+ClickHouse may keep running the query}: the rows of an aborted
+\code{INSERT} can become visible after the error is raised in R.
+\itemize{
+\item When \code{file} is provided (this is also the case for \code{dbAppendTable()} and
+\code{dbWriteTable()}), the following curl options are set, unless they are
+provided by the \code{curl_options} parameter of \code{dbConnect()} or of
+\code{dbSendQuery()}: \code{low_speed_time = 0} and \code{low_speed_limit = 0} (no abort
+of a silent request), \code{tcp_keepalive = 1}, \code{tcp_keepidle = 60} and
+\code{tcp_keepintvl = 60} (detection of dead connections).
+\item The default behavior of curl is kept for the other queries.
+For long silent statements (e.g. \verb{INSERT ... SELECT}, \code{OPTIMIZE}),
+provide these options with the \code{curl_options} parameter.
+\item To recover from a failure on the client side, provide a \code{query_id} and
+call \code{\link[=ch_wait_query]{ch_wait_query()}} before checking what was actually written.
+}
+}
+
 \examples{
 if (FALSE) {
   ## Connection ----

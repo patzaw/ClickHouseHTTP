@@ -16,7 +16,8 @@ ch_dummy_con <- function() {
     convert_uint = FALSE,
     extended_headers = list(),
     reset_handle = FALSE,
-    settings = ""
+    settings = "",
+    curl_options = list()
   )
 }
 
@@ -66,30 +67,36 @@ skip_if_no_clickhouse <- function() {
   )
 }
 
-# Uncached connection with custom `settings` (e.g. session_timezone), for
-# tests that need something other than the shared ch_test_con(). Not cached
-# since different tests need different settings; caller should disconnect it
-# (e.g. with withr::defer(DBI::dbDisconnect(con))).
-ch_test_con_with_settings <- function(settings) {
+# Uncached connection with custom dbConnect() arguments (e.g. `settings`,
+# `use_session`, `curl_options`, or `user`/`password` to override the test
+# user), for tests that need something other than the shared ch_test_con().
+# Not cached since different tests need different arguments; caller should
+# disconnect it (e.g. with withr::defer(DBI::dbDisconnect(con))).
+ch_test_con_new <- function(...) {
   host <- Sys.getenv("CLICKHOUSE_TEST_HOST", "")
   if (identical(host, "")) {
     return(NULL)
   }
+  args <- list(
+    drv = ClickHouseHTTP::ClickHouseHTTP(),
+    host = host,
+    port = as.integer(Sys.getenv("CLICKHOUSE_TEST_PORT", "8123")),
+    user = Sys.getenv("CLICKHOUSE_TEST_USER", "default"),
+    password = Sys.getenv("CLICKHOUSE_TEST_PASSWORD", ""),
+    https = as.logical(Sys.getenv("CLICKHOUSE_TEST_HTTPS", "FALSE")),
+    ssl_verifypeer = as.logical(Sys.getenv(
+      "CLICKHOUSE_TEST_SSL_VERIFYPEER",
+      "TRUE"
+    )),
+    host_path = Sys.getenv("CLICKHOUSE_TEST_HOST_PATH", NA)
+  )
+  args <- utils::modifyList(args, list(...))
   tryCatch(
-    DBI::dbConnect(
-      ClickHouseHTTP::ClickHouseHTTP(),
-      host = host,
-      port = as.integer(Sys.getenv("CLICKHOUSE_TEST_PORT", "8123")),
-      user = Sys.getenv("CLICKHOUSE_TEST_USER", "default"),
-      password = Sys.getenv("CLICKHOUSE_TEST_PASSWORD", ""),
-      https = as.logical(Sys.getenv("CLICKHOUSE_TEST_HTTPS", "FALSE")),
-      ssl_verifypeer = as.logical(Sys.getenv(
-        "CLICKHOUSE_TEST_SSL_VERIFYPEER",
-        "TRUE"
-      )),
-      host_path = Sys.getenv("CLICKHOUSE_TEST_HOST_PATH", NA),
-      settings = settings
-    ),
+    do.call(DBI::dbConnect, args),
     error = function(e) NULL
   )
+}
+
+ch_test_con_with_settings <- function(settings) {
+  ch_test_con_new(settings = settings)
 }

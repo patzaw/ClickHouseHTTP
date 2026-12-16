@@ -86,6 +86,8 @@ For detailed guides on using ClickHouseHTTP, please refer to the following vigne
 
 - [Working with ClickHouse Databases Using ClickHouseHTTP](https://patzaw.github.io/ClickHouseHTTP/articles/Usage.html) 
 
+- [Managing long queries with ClickHouseHTTP](https://patzaw.github.io/ClickHouseHTTP/articles/Long-queries.html)
+
 - [Setting up a ClickHouse database using docker](https://patzaw.github.io/ClickHouseHTTP/articles/Setting-up-ClickHouse-docker.html)
 
 To access vignettes from R, use:
